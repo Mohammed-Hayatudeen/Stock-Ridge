@@ -631,6 +631,7 @@
     }
     if (canManage && plant.manufacturing) {
       actions.appendChild(ui.h('button', { class: 'btn btn-sm', onClick: () => addInput(after) }, 'Add an input'));
+      actions.appendChild(ui.h('button', { class: 'btn btn-sm btn-primary', onClick: () => recordProductionRun(plant, after) }, 'Record a production run'));
     }
     card.appendChild(ui.h('div', { class: 'card-head' }, ui.h('h2', {}, 'Production stock'), actions));
     const body = ui.h('div', { class: 'card-body stack' });
@@ -1726,3 +1727,86 @@
   SR.views = SR.views || {};
   SR.views.deliveries = { render, DELIVERY_STATUSES };
 }(window));
+
+  function recordProductionRun(plant, after) {
+    const inputs = (plant.inputs || []).filter((row) => !row.retired);
+    const catalogInputs = inputs.map(i => ({ id: i.id, label: i.name, hint: i.qty + ' ' + (i.uom || 'units') + ' on hand' }));
+    
+    // We need the products catalog for finished goods
+    SR.api.get('/api/catalog', { query: SR.state.query({}) }).then((catalog) => {
+      const activeProducts = (catalog.products || []).filter(p => !p.retired);
+      const productOptions = activeProducts.map(p => ({ id: p.id, label: p.name, hint: U.money(p.price) }));
+      
+      const form = ui.h('form', { class: 'stack' });
+      form.appendChild(ui.h('p', { class: 'hint' }, 'Convert raw materials directly into finished goods.'));
+      
+      const inputsList = ui.h('div', { class: 'stack' });
+      const productsList = ui.h('div', { class: 'stack' });
+      
+      let inputRows = [];
+      let productRows = [];
+      
+      function renderInputs() {
+        inputsList.replaceChildren();
+        if (inputRows.length === 0) {
+           inputsList.appendChild(ui.h('p', { class: 'hint' }, 'No inputs added yet.'));
+        }
+        inputRows.forEach((row, i) => {
+          const select = ui.field({ type: 'select', label: 'Material', required: true, options: catalogInputs, value: row.id, onChange: (val) => { row.id = val; } });
+          const qty = ui.field({ type: 'number', label: 'Qty used', required: true, min: '0.001', step: 'any', value: row.qty, onChange: (val) => { row.qty = val; } });
+          const remove = ui.h('button', { type: 'button', class: 'btn btn-sm', onClick: () => { inputRows.splice(i, 1); renderInputs(); } }, 'Remove');
+          inputsList.appendChild(ui.h('div', { class: 'grid grid-3' }, select, qty, ui.h('div', { style: 'padding-top: 1.5rem;' }, remove)));
+        });
+      }
+      
+      function renderProducts() {
+        productsList.replaceChildren();
+        if (productRows.length === 0) {
+           productsList.appendChild(ui.h('p', { class: 'hint' }, 'No products added yet.'));
+        }
+        productRows.forEach((row, i) => {
+          const select = ui.field({ type: 'select', label: 'Product made', required: true, options: productOptions, value: row.id, onChange: (val) => { row.id = val; } });
+          const qty = ui.field({ type: 'number', label: 'Qty produced', required: true, min: '1', step: '1', value: row.qty, onChange: (val) => { row.qty = val; } });
+          const remove = ui.h('button', { type: 'button', class: 'btn btn-sm', onClick: () => { productRows.splice(i, 1); renderProducts(); } }, 'Remove');
+          productsList.appendChild(ui.h('div', { class: 'grid grid-3' }, select, qty, ui.h('div', { style: 'padding-top: 1.5rem;' }, remove)));
+        });
+      }
+      
+      form.appendChild(ui.h('h3', {}, 'Raw Materials Used'));
+      form.appendChild(inputsList);
+      form.appendChild(ui.h('button', { type: 'button', class: 'btn btn-sm', onClick: () => { inputRows.push({ id: '', qty: '' }); renderInputs(); } }, '+ Add material used'));
+      
+      form.appendChild(ui.h('h3', { style: 'margin-top: 1rem;' }, 'Finished Goods Produced'));
+      form.appendChild(productsList);
+      form.appendChild(ui.h('button', { type: 'button', class: 'btn btn-sm', onClick: () => { productRows.push({ id: '', qty: '' }); renderProducts(); } }, '+ Add product made'));
+      
+      renderInputs();
+      renderProducts();
+      
+      ui.modal('Record a production run', form, () => {
+        const payload = {
+          inputs: inputRows.filter(r => r.id && r.qty).map(r => ({ id: r.id, qty: Number(r.qty) })),
+          products: productRows.filter(r => r.id && r.qty).map(r => ({ id: r.id, qty: Number(r.qty) }))
+        };
+        if (payload.inputs.length === 0 || payload.products.length === 0) {
+          ui.toast('Add at least one material and one product.');
+          return false;
+        }
+        ui.lock();
+        SR.api.post('/api/plant/production-run', { body: payload })
+          .then(() => {
+            ui.unlock();
+            ui.unmodal();
+            ui.toast('Production run recorded');
+            after();
+          })
+          .catch((err) => {
+            ui.unlock();
+            ui.toast(err.message || 'Could not record production run');
+          });
+        return false;
+      });
+    }).catch(err => {
+      ui.toast('Could not read catalog for products.');
+    });
+  }
