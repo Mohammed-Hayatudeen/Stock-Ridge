@@ -964,9 +964,29 @@ function mount(app, base = '/api') {
               AND quantity - quantity_reserved >= ?
             ORDER BY expiry_date IS NULL, expiry_date, received_at, batch_no, id LIMIT 1`,
         [productId, String(from.id), conv.baseQuantity]);
+
       if (!batch) throw new HttpError(`There is not enough unreserved stock of ${product.name} at ${from.name} to transfer ${conv.baseQuantity} ${product.base_unit_name}.`, { status: 409, code: 'INSUFFICIENT_STOCK' });
-      resolved.push({ productId, product, unitCode, quantitySent: qty, quantityBase: conv.baseQuantity, batch, variantId: item.variant_id ? String(item.variant_id) : batch.variant_id });
+      
+      let parsedSerials = [];
+      const tracked = Number(product.requires_serial) === 1;
+      const serialTrackingOn = Boolean(ctx.get('settings')) && Number(ctx.get('settings').serial_tracking_enabled) === 1;
+      
+      if (tracked && serialTrackingOn) {
+         parsedSerials = parseSerials(item.serials || item.serial_numbers || item.serial_no);
+         if (parsedSerials.length !== Math.ceil(conv.baseQuantity)) {
+           throw new HttpError(`"${product.name}" is serial-tracked. Expected ${Math.ceil(conv.baseQuantity)} serial numbers, but got ${parsedSerials.length}.`, { status: 400, code: 'SERIALS_REQUIRED' });
+         }
+         // Validate all supplied serials are actually IN_STOCK at this branch
+         for (const s of parsedSerials) {
+            const sn = await db.first("SELECT * FROM serial_numbers WHERE serial_no = ? AND branch_id = ? AND product_id = ? AND status = 'IN_STOCK' AND is_deleted = 0", [s.serialNo, String(from.id), String(product.id)]);
+            if (!sn) throw new HttpError(`Serial "${s.serialNo}" is not available in stock at ${from.name} for ${product.name}.`, { status: 409, code: 'SERIAL_UNAVAILABLE' });
+            s.snRow = sn;
+         }
+      }
+
+      resolved.push({ productId, product, unitCode, quantitySent: qty, quantityBase: conv.baseQuantity, batch, variantId: item.variant_id ? String(item.variant_id) : batch.variant_id, parsedSerials });
     }
+
 
     const markup = numField(body.intercompany_markup_pct, { field: 'Intercompany markup', min: 0, max: 100 });
     const accountIds = await glService.loadAccountCodes(db, from.business_id);
@@ -1129,7 +1149,20 @@ function mount(app, base = '/api') {
           qtyBase, qtyBase, String(user.id),
           `Received on transfer ${transfer.reference} from ${fromBranchName}`,
         ]);
+
         tx.queue('UPDATE stock_transfer_items SET to_batch_id = ? WHERE id = ?', [toBatchId, String(item.id)]);
+        
+        // Also update the serials!
+        const transSerials = await db.all("SELECT * FROM stock_transfer_serials WHERE transfer_item_id = ? AND status = 'IN_TRANSIT' AND is_deleted = 0", [String(item.id)]);
+        for (const ts of transSerials) {
+           tx.queue("UPDATE stock_transfer_serials SET status = 'RECEIVED', updated_at = datetime('now') WHERE id = ?", [ts.id]);
+           tx.queue("UPDATE serial_numbers SET status = 'IN_STOCK', branch_id = ?, batch_id = ?, updated_at = datetime('now') WHERE id = ?", [String(to.id), toBatchId, ts.serial_id]);
+           tx.queue(`INSERT INTO serial_events (id, serial_id, serial_no, event_type, from_status, to_status, branch_id, reference_type, reference_id, actor_id, created_at)
+             VALUES (?,?,?, 'RECEIVED', 'IN_TRANSIT', 'IN_STOCK', ?, 'STOCK_TRANSFER', ?, ?, datetime('now'))`, [
+             newId(), ts.serial_id, ts.serial_no, String(to.id), transfer.id, String(user.id)
+           ]);
+        }
+
       }
       
       // We only recognise the value that actually arrived THIS time (receivedValue),

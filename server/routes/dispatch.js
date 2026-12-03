@@ -238,6 +238,85 @@ function mount(app, base = '/api') {
     });
   });
 
+
+  // -------------------------------------------------------------------
+  // DELIVERY ZONES
+  // -------------------------------------------------------------------
+  
+  app.get(`${base}/dispatch/zones`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const business = await loadBusiness(db, ctx);
+    const zones = await db.all(`SELECT * FROM delivery_zones WHERE business_id = ? AND is_deleted = 0 ORDER BY name`, [String(business.id)]);
+    ctx.json({ ok: true, data: zones });
+  });
+
+  app.post(`${base}/dispatch/zones`, idempotent(async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure delivery zones.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const branch = await loadBranch(db, ctx, business.id);
+    const body = await ctx.req.json();
+    
+    const id = newId();
+    const name = strField(body.name, { field: 'Zone name', minLength: 2, maxLength: 80, required: true });
+    
+    await db.run(`INSERT INTO delivery_zones (
+        id, business_id, branch_id, name, city, state, distance_km, base_fee, notes, is_active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))`, [
+      id, String(business.id), branch ? String(branch.id) : null,
+      name,
+      strField(body.city, { field: 'City', maxLength: 80 }),
+      strField(body.state, { field: 'State', maxLength: 80 }),
+      Number(body.distance_km) || 0,
+      Number(body.base_fee) || 0,
+      strField(body.notes, { field: 'Notes', maxLength: 300 }),
+    ]);
+    
+    ctx.json({ ok: true, message: `Delivery zone "${name}" added.`, id }, 201);
+  }));
+
+  app.put(`${base}/dispatch/zones/:id`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure delivery zones.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const id = String(ctx.req.param('id'));
+    const body = await ctx.req.json();
+    
+    const zone = await db.first('SELECT * FROM delivery_zones WHERE id = ? AND business_id = ? AND is_deleted = 0', [id, String(business.id)]);
+    if (!zone) throw new HttpError('Delivery zone not found.', { status: 404 });
+    
+    const name = strField(body.name, { field: 'Zone name', minLength: 2, maxLength: 80, required: true });
+    await db.run(`UPDATE delivery_zones SET
+        name = ?, city = ?, state = ?, distance_km = ?, base_fee = ?, notes = ?, is_active = ?, updated_at = datetime('now')
+      WHERE id = ?`, [
+      name,
+      strField(body.city, { field: 'City', maxLength: 80 }),
+      strField(body.state, { field: 'State', maxLength: 80 }),
+      Number(body.distance_km) || 0,
+      Number(body.base_fee) || 0,
+      strField(body.notes, { field: 'Notes', maxLength: 300 }),
+      body.is_active === false ? 0 : 1,
+      id
+    ]);
+    ctx.json({ ok: true, message: `Delivery zone "${name}" updated.` });
+  });
+
+  app.delete(`${base}/dispatch/zones/:id`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure delivery zones.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const id = String(ctx.req.param('id'));
+    
+    const zone = await db.first('SELECT * FROM delivery_zones WHERE id = ? AND business_id = ? AND is_deleted = 0', [id, String(business.id)]);
+    if (!zone) throw new HttpError('Delivery zone not found.', { status: 404 });
+    
+    await db.run("UPDATE delivery_zones SET is_deleted = 1, updated_at = datetime('now') WHERE id = ?", [id]);
+    ctx.json({ ok: true, message: `Delivery zone "${zone.name}" removed.` });
+  });
+
   app.post(`${base}/dispatch/vehicles`, idempotent(async (ctx) => {
     const db = ctx.env.DB || ctx.env.db;
     const user = ctx.get('user');

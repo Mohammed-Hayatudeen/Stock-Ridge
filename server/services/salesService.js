@@ -1785,16 +1785,17 @@ async function complete(db, params) {
       const dropLng = customer && customer.longitude != null && customer.longitude !== '' ? Number(customer.longitude) : null;
       tx.queue(`INSERT INTO delivery_jobs (
           id, job_no, branch_id, business_id, sale_id, customer_id, delivery_address, delivery_city,
-          delivery_state, status, fee, fee_collected, created_by,
+          delivery_state, zone_id, status, fee, fee_collected, created_by,
           supply_terms, goods_value, amount_paid, balance_due, txn_customer_name, txn_customer_phone,
           latitude, longitude, settlement,
           created_at, updated_at)
-        VALUES (?,?,?,?,?,?,?,?,?, 'PENDING', ?, ?, ?, ?,?,?,?,?,?, ?,?,?, datetime('now'), datetime('now'))`, [
+        VALUES (?,?,?,?,?,?,?,?,?,?, 'PENDING', ?, ?, ?, ?,?,?,?,?,?, ?,?,?, datetime('now'), datetime('now'))`, [
         jobId, jobNo, String(branch.id), String(business.id), saleId,
         customer ? String(customer.id) : null,
         deliveryAddress || (customer && customer.address) || 'Address to be confirmed',
         (customer && customer.city) || branch.city || null,
         (customer && customer.state) || branch.state || null,
+        params.zone_id || null,
         totals.deliveryFee, round2(totals.deliveryFee), String(user.id),
         supplyTermsOf({ saleType: prepared.saleType, balanceDue: dropDue, amountPaid: dropPaid }),
         round2(Math.max(0, (Number(totals.total) || 0) - (Number(totals.deliveryFee) || 0))),

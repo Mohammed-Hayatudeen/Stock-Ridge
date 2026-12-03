@@ -1263,6 +1263,7 @@ const PULLABLE = {
   serial_numbers: { businessScoped: false, branchScoped: true, orderBy: 'serial_no' },
   expenses: { businessScoped: true, branchScoped: true, orderBy: 'expense_date DESC' },
   delivery_vehicles: { businessScoped: true, branchScoped: true, orderBy: 'name' },
+  delivery_zones: { businessScoped: true, branchScoped: true, orderBy: 'name' },
   stock_transfers: { businessScoped: false, branchScoped: false, orderBy: 'created_at DESC' },
   stock_transfer_items: { businessScoped: false, branchScoped: false, orderBy: 'updated_at', parent: { table: 'stock_transfers', column: 'transfer_id' } },
   stocktake_sessions: { businessScoped: true, branchScoped: true, orderBy: 'created_at DESC' },

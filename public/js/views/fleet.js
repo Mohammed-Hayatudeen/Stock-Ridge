@@ -229,6 +229,10 @@
       }
       if (!setup.enabled) {
         host.replaceChildren(ui.empty({ title: 'No dispatch vehicles', message: 'This business does not sell from a vehicle.' }));
+        const zones = await loadZones();
+        const zonesHost = ui.h('div');
+        host.appendChild(zonesHost);
+        renderZonesTab(zonesHost, zones);
         return;
       }
       if (!manager()) {
@@ -255,7 +259,12 @@
       host.replaceChildren(
         actions,
         !setup.confirmed ? ui.h('div', { class: 'alert alert-warn' }, 'The owner confirms which vehicles this plant uses before anyone can be assigned.') : null,
-        cards.length ? ui.h('div', { class: 'stack' }, ...cards) : ui.empty({ title: 'No vehicles yet', message: setup.confirmed ? 'Add the first one. A type saved with the business may already be here after a refresh.' : 'Confirm the mix first.' }));
+        cards.length ? ui.h('div', { class: 'stack' }, ...cards) : ui.empty({ title: 'No vehicles yet', message: setup.confirmed ? 'Add the first one. A type saved with the business may already be here after a refresh.' : 'Confirm the mix first.' })
+      );
+      const zones = await loadZones();
+      const zonesHost = ui.h('div');
+      host.appendChild(zonesHost);
+      renderZonesTab(zonesHost, zones);
     }
     await load();
     return wrap;
@@ -303,6 +312,78 @@
       ],
     });
   }
+
+
+    async function loadZones() {
+      const zones = await SR.store.all('delivery_zones').catch(() => []);
+      const active = (zones || []).filter(z => !Number(z.is_deleted));
+      return active;
+    }
+
+    function renderZonesTab(zonesHost, zones) {
+      zonesHost.replaceChildren();
+      zonesHost.appendChild(ui.h('h2', { style: 'margin-top: 2rem;' }, 'Delivery Zones'));
+      zonesHost.appendChild(ui.h('p', { class: 'sub' }, 'Standardised delivery zones for your drops.'));
+      
+      const grid = ui.h('div', { class: 'grid grid-3' });
+      zones.forEach(z => {
+        grid.appendChild(ui.h('div', { class: 'card card-body' },
+          ui.h('h3', {}, z.name),
+          ui.h('p', { class: 'hint' }, [z.city, z.state].filter(Boolean).join(', ') || 'No location set'),
+          ui.h('p', {}, 'Base fee: ₦' + U.money(z.base_fee)),
+          ui.h('p', {}, 'Distance: ' + (z.distance_km || 0) + ' km'),
+          manager() ? ui.h('button', { class: 'btn btn-sm', onClick: () => editZone(z) }, 'Edit') : null
+        ));
+      });
+      if (!zones.length) {
+        grid.appendChild(ui.h('div', { class: 'card card-body hint' }, 'No delivery zones defined yet.'));
+      }
+      zonesHost.appendChild(grid);
+      if (manager()) {
+        zonesHost.appendChild(ui.h('button', { class: 'btn btn-sm btn-primary', style: 'margin-top: 1rem;', onClick: () => editZone() }, 'Add a delivery zone'));
+      }
+    }
+
+    function editZone(z = {}) {
+      const form = ui.h('form', { class: 'stack' });
+      const name = ui.field({ type: 'text', label: 'Zone name', required: true, value: z.name || '' });
+      const city = ui.field({ type: 'text', label: 'City', value: z.city || '' });
+      const state = ui.field({ type: 'text', label: 'State', value: z.state || '' });
+      const distance = ui.field({ type: 'number', label: 'Distance (km)', step: '0.1', value: z.distance_km || 0 });
+      const baseFee = ui.field({ type: 'number', label: 'Base fee (₦)', step: 'any', value: z.base_fee || 0 });
+      const notes = ui.field({ type: 'text', label: 'Notes', value: z.notes || '' });
+      
+      form.append(name, city, state, distance, baseFee, notes);
+      if (z.id) {
+        const delBtn = ui.h('button', { type: 'button', class: 'btn btn-sm text-bad', style: 'margin-top:1rem;', onClick: () => {
+          if (!confirm('Delete this zone?')) return;
+          ui.lock();
+          SR.api.del('/api/dispatch/zones/' + encodeURIComponent(z.id))
+            .then(() => SR.sync.requestSync())
+            .then(() => { ui.unlock(); ui.unmodal(); load(); })
+            .catch(err => { ui.unlock(); ui.toast(err.message); });
+        } }, 'Delete zone');
+        form.appendChild(delBtn);
+      }
+      
+      ui.modal(z.id ? 'Edit delivery zone' : 'Add delivery zone', form, () => {
+        const payload = {
+          name: name.querySelector('input').value,
+          city: city.querySelector('input').value,
+          state: state.querySelector('input').value,
+          distance_km: Number(distance.querySelector('input').value),
+          base_fee: Number(baseFee.querySelector('input').value),
+          notes: notes.querySelector('input').value
+        };
+        ui.lock();
+        const req = z.id ? SR.api.put('/api/dispatch/zones/' + encodeURIComponent(z.id), { body: payload })
+                         : SR.api.post('/api/dispatch/zones', { body: payload });
+        req.then(() => SR.sync.requestSync())
+           .then(() => { ui.unlock(); ui.unmodal(); load(); })
+           .catch(err => { ui.unlock(); ui.toast(err.message); });
+        return false;
+      });
+    }
 
   async function renderRecord(ctx) {
     ctx.setTitle('Vehicle');
