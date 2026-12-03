@@ -308,6 +308,7 @@ async function buildEngineParams(db, ctx, body, { forComplete }) {
     discountAmount, discountReason,
     deliveryFee, deliveryRequired,
     deliveryAddress: strField(body.delivery_address || body.deliveryAddress, { field: 'Delivery address', maxLength: 300 }),
+    zone_id: strField(body.zone_id || body.zoneId, { field: 'Zone ID' }),
     notes: strField(body.notes, { field: 'Notes', maxLength: 500 }),
     tillSessionId,
     manualPriceOverrides: body.manual_price_overrides && typeof body.manual_price_overrides === 'object' ? body.manual_price_overrides : {},

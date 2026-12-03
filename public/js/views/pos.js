@@ -74,6 +74,7 @@
       deliveryFee: 0,
       deliveryRequired: false,
       deliveryAddress: null,
+      zoneId: null,
       payments: [],
       notes: null,
       manualPriceOverrides: {},
@@ -1400,6 +1401,7 @@
         settlement: cart.settlement,
         discountAmount: cart.discountAmount,
         deliveryFee: cart.deliveryFee,
+        zone_id: cart.zoneId,
       };
     }
 
@@ -1823,6 +1825,9 @@
         ui.field({ label: 'Discount reason', name: 'discountReason', value: cart.discountReason || '', span: true, hint: 'Recorded with the sale. A discount with no reason is the first thing an auditor asks about.' }),
         SR.state.moduleOn('deliveries') ? ui.field({ label: 'Delivery fee (₦)', name: 'deliveryFee', type: 'number', step: '0.01', min: '0', value: cart.deliveryFee || 0 }) : null,
         SR.state.moduleOn('deliveries') ? ui.field({ label: 'Delivery address', name: 'deliveryAddress', value: cart.deliveryAddress || '', span: true }) : null,
+
+        SR.state.moduleOn('deliveries') ? ui.field({ label: 'Delivery zone', name: 'zoneId', type: 'select', value: cart.zoneId || '', options: [{value:'', label:'None'}].concat((window._zones||[]).map(z => ({value:z.id, label:z.name + ' (₦' + U.money(z.base_fee) + ')'}))) }) : null,
+
         ui.field({ label: 'Notes', name: 'notes', type: 'textarea', value: cart.notes || '', span: true }));
       wrapEl.appendChild(grids);
       const delivery = ui.h('label', { class: 'switch' },
@@ -1858,6 +1863,7 @@
               cart.discountReason = v.discountReason || null;
               cart.deliveryFee = SR.state.moduleOn('deliveries') ? (Number(v.deliveryFee) || 0) : 0;
               cart.deliveryAddress = SR.state.moduleOn('deliveries') ? (v.deliveryAddress || null) : null;
+              cart.zoneId = SR.state.moduleOn('deliveries') ? (v.zoneId || null) : null;
               cart.notes = v.notes || null;
               cart.deliveryRequired = SR.state.moduleOn('deliveries') && delivery.querySelector('input').checked;
               save(); paint();

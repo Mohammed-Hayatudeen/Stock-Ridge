@@ -274,8 +274,30 @@
             for (const u of units) unitSelect.appendChild(ui.h('option', { value: u.code }, u.label));
             line.unitCode = units[0] ? units[0].code : null;
 
+
             const qtyInput = ui.h('input', { type: 'number', min: '0.0001', step: '1', value: String(line.quantity || 1) });
             qtyInput.addEventListener('input', () => { line.quantity = qtyInput.value; });
+            
+            const serialsWrap = ui.h('div', { class: 'stack', style: { gridColumn: '1 / -1', paddingBottom: '1rem', display: 'none' } });
+            const serialsInput = ui.h('textarea', { rows: 2, placeholder: 'Scan serial numbers here (one per line, matching the quantity)' });
+            serialsInput.value = line.serials || '';
+            serialsInput.addEventListener('input', () => { line.serials = serialsInput.value; });
+            const serialsHint = ui.h('p', { class: 'hint' });
+            serialsWrap.replaceChildren(ui.h('strong', {}, 'Serial Numbers'), serialsHint, serialsInput);
+
+            function updateSerialsUI() {
+               if (line.product && Number(line.product.requires_serial) === 1) {
+                  serialsWrap.style.display = 'block';
+                  const expected = Math.ceil(Number(line.quantity) || 0);
+                  const got = serialsInput.value.split(/\n|,/).map(s=>s.trim()).filter(Boolean).length;
+                  serialsHint.textContent = `${expected} serials expected. ${got} scanned.`;
+                  serialsHint.className = (got !== expected) ? 'hint text-bad' : 'hint text-good';
+               } else {
+                  serialsWrap.style.display = 'none';
+               }
+            }
+            qtyInput.addEventListener('input', updateSerialsUI);
+
 
             const grid = ui.h('div', { class: 'form-grid' },
               ui.h('div', {}, ui.h('label', { class: 'ctl' }, 'Unit'), unitSelect),
@@ -318,7 +340,7 @@
             onClick: () => ui.withBusy(form, async () => {
               const header = ui.readForm(form);
               const items = lines.filter((l) => l.product && Number(l.quantity) > 0)
-                .map((l) => ({ product_id: l.product.id, quantity: Number(l.quantity), unit_code: l.unitCode || undefined }));
+                .map((l) => ({ product_id: l.product.id, quantity: Number(l.quantity), unit_code: l.unitCode || undefined, serials: l.serials || undefined }));
               if (!items.length) { ui.warn('Add at least one product with a quantity.'); return; }
               try {
                 const res = await SR.api.post('/api/transfers', {
