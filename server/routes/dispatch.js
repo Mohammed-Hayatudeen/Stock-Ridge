@@ -1147,6 +1147,132 @@ function mount(app, base = '/api') {
     });
   }));
 
+
+  app.post(`${base}/plant/production-run`, idempotent(async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) {
+      throw new HttpError('Only managers can record production runs.', { status: 403, code: 'ROLE_REQUIRED' });
+    }
+    const branch = await resolveBranch(db, ctx);
+    const business = await resolveBusiness(db, ctx, branch);
+    
+    const body = await ctx.req.json();
+    if (!body.inputs || !body.products || !body.inputs.length || !body.products.length) {
+      throw new HttpError('A production run needs at least one material used and one product made.', { status: 400, code: 'INVALID_RECIPE' });
+    }
+
+    const accountIds = await glService.loadAccountCodes(db, business.id);
+    const reason = 'Production run conversion';
+    const timestamp = watToUtc(watNow());
+
+    await db.transaction(async (tx) => {
+      // 1. Process Raw Materials (Inputs)
+      for (const input of body.inputs) {
+        const product = await tx.first('SELECT * FROM products WHERE id = ? AND is_deleted = 0', [String(input.id)]);
+        if (!product || String(product.business_id) !== String(business.id) || product.stock_role !== 'INPUT') {
+          throw new HttpError('Invalid or missing input material.', { status: 400, code: 'INVALID_INPUT' });
+        }
+        let qtyToTake = Number(input.qty);
+        if (qtyToTake <= 0) continue;
+
+        const batches = await tx.all(`SELECT id, quantity, quantity_reserved, cost_price_per_unit
+            FROM stock_batches
+            WHERE product_id = ? AND branch_id = ? AND is_deleted = 0 AND status = 'ACTIVE' AND quantity - quantity_reserved > 0
+            ORDER BY received_at, id`, [String(product.id), String(branch.id)]);
+
+        let left = qtyToTake;
+        for (const batch of batches) {
+          const free = Number(batch.quantity) - Number(batch.quantity_reserved);
+          if (!(free > 0) || !(left > 0)) continue;
+          const take = Math.min(free, left);
+          
+          const value = round2(take * Number(batch.cost_price_per_unit || 0));
+          const adjId = newId();
+
+          tx.queue(`UPDATE stock_batches SET quantity = quantity - ?, updated_at = datetime('now')
+              WHERE id = ?`, [take, batch.id]);
+          tx.queue("UPDATE stock_batches SET status = CASE WHEN quantity <= 0 THEN 'DEPLETED' ELSE status END, updated_at = datetime('now') WHERE id = ?", [batch.id]);
+          
+          tx.queue(`INSERT INTO stock_adjustments (
+              id, branch_id, business_id, batch_id, product_id, adjustment_type, quantity, unit_cost, total_value, reason, requires_approval, created_by, created_at, updated_at)
+            VALUES (?,?,?,?,?, 'OTHER', ?,?,?,?, 0, ?, datetime('now'), datetime('now'))`, [
+            adjId, String(branch.id), String(business.id), batch.id, String(product.id),
+            -take, Number(batch.cost_price_per_unit || 0), -value, reason, String(user.id),
+          ]);
+
+          for (const st of glService.postAdjustmentStatements({
+            adjustment: { id: adjId, adjustment_type: 'OTHER', quantity: -take, total_value: -value, reason },
+            business: { id: business.id }, branch: { id: branch.id }, accountIds, user,
+            accountCode: '5000',
+          })) tx.queue(st.sql, st.params);
+
+          left -= take;
+          if (left < 0.00005) left = 0;
+          if (left <= 0) break;
+        }
+        if (left > 0) {
+          throw new HttpError(`Not enough ${product.name} on hand. Needs ${qtyToTake} but only found enough to partially satisfy.`, { status: 409, code: 'INSUFFICIENT_STOCK' });
+        }
+      }
+
+      // 2. Process Finished Goods (Products)
+      for (const prod of body.products) {
+        const product = await tx.first('SELECT * FROM products WHERE id = ? AND is_deleted = 0', [String(prod.id)]);
+        if (!product || String(product.business_id) !== String(business.id)) {
+          throw new HttpError('Invalid or missing finished good.', { status: 400, code: 'INVALID_PRODUCT' });
+        }
+        let qtyToAdd = Number(prod.qty);
+        if (qtyToAdd <= 0) continue;
+
+        const costPrice = Number(product.cost_price) || 0;
+        const totalValue = round2(qtyToAdd * costPrice);
+        const batchId = newId();
+        const adjId = newId();
+
+        tx.queue(`INSERT INTO stock_batches (
+            id, product_id, branch_id, business_id, supplier_id,
+            status, quantity, initial_quantity, quantity_reserved,
+            cost_price_per_unit, selling_price_per_unit, received_at, expires_at,
+            created_by, created_at, updated_at)
+          VALUES (?,?,?,?,?, ?,?,?,?, ?,?,?,?,?, datetime('now'), datetime('now'))`, [
+          batchId, String(product.id), String(branch.id), String(business.id), null,
+          'ACTIVE', qtyToAdd, qtyToAdd, 0,
+          costPrice, Number(product.selling_price) || 0, timestamp, null, String(user.id)
+        ]);
+
+        tx.queue(`INSERT INTO stock_adjustments (
+            id, branch_id, business_id, batch_id, product_id, adjustment_type, quantity, unit_cost, total_value, reason, requires_approval, created_by, created_at, updated_at)
+          VALUES (?,?,?,?,?, 'MANUAL_COUNT', ?,?,?,?, 0, ?, datetime('now'), datetime('now'))`, [
+          adjId, String(branch.id), String(business.id), batchId, String(product.id),
+          qtyToAdd, costPrice, totalValue, reason, String(user.id),
+        ]);
+
+        // Instead of MANUAL_COUNT hitting 4500, we want to credit COGS 5000 to offset raw material cost!
+        const stmts = glService.buildEntry({
+          businessId: business.id, branchId: branch.id, sourceType: 'STOCK_ADJUSTMENT', sourceId: adjId,
+          description: `Finished goods produced: ${reason}`,
+          postedBy: user.id, accountIds,
+          lines: [
+            { accountCode: '1100', debit: totalValue, description: 'Inventory added from production' },
+            { accountCode: '5000', credit: totalValue, description: 'COGS offset for produced goods' },
+          ],
+        });
+        for (const st of stmts) tx.queue(st.sql, st.params);
+      }
+    });
+
+    await recordFromCtx(ctx, {
+      action: 'PLANT_PRODUCTION_RUN', entityType: 'BUSINESS', entityId: business.id, businessId: business.id, branchId: branch.id,
+      after: { inputs: body.inputs, products: body.products, reason },
+    });
+
+    ctx.json({
+      ok: true,
+      message: 'Production run recorded. Materials deducted and products added to inventory.',
+    });
+  }));
+
   app.get(`${base}/dispatch/duties`, async (ctx) => {
     const db = ctx.env.DB || ctx.env.db;
     const user = ctx.get('user');
