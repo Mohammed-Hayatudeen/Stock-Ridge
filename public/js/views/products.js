@@ -1358,6 +1358,26 @@
         }
       }
 
+
+      const regs = data.registrations || [];
+      const regActions = ui.h('div', { class: 'actions' }, canEdit ? ui.h('button', { class: 'btn btn-sm', onClick: () => editRegistration() }, 'Add registration') : null);
+      body.appendChild(ui.h('div', { class: 'card-head', style: 'margin-top:2rem;' }, ui.h('h3', {}, 'Compliance & Registrations'), regActions));
+      if (regs.length) {
+        const table = ui.table({
+          columns: [
+            { key: 'authority', label: 'Authority' },
+            { key: 'reg_type', label: 'Type' },
+            { key: 'reg_no', label: 'Number', render: (r) => ui.h('strong', {}, r.reg_no) },
+            { key: 'expiry_date', label: 'Expires', render: (r) => (r.expiry_date||'').slice(0,10) || '—' }
+          ],
+          rows: regs,
+          onRowClick: canEdit ? (r) => editRegistration(r) : null
+        });
+        body.appendChild(table);
+      } else {
+        body.appendChild(ui.h('p', { class: 'hint' }, 'No compliance registrations (e.g. NAFDAC, SONCAP) recorded for this product.'));
+      }
+
       if (variants.length || Number(p.tracks_variants)) {
         facts.appendChild(ui.dataCard({
           title: 'Variants',

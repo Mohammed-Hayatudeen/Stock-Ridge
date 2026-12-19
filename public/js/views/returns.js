@@ -250,7 +250,7 @@
           data = { serial: hit };
         }
         const serial = data.serial || data;
-        const history = data.history || data.movements || [];
+        const history = data.events || data.history || data.movements || [];
         const claims = data.claims || [];
         const sale = data.sale || serial.sale || null;
         result.replaceChildren();
@@ -277,7 +277,8 @@
             table: ui.renderTable({
               columns: [
                 { key: 'created_at', label: 'When', render: (h) => U.watClock(h.created_at || h.at) },
-                { key: 'type', label: 'Event', render: (h) => U.humanise(h.type || h.event || '') },
+                { key: 'type', label: 'Event', render: (h) => U.humanise(h.event_type || h.type || h.event || '') },
+                { key: 'actor', label: 'By', render: (h) => h.actor_name || 'System' },
                 { key: 'detail', label: 'Detail', className: 'wrap', render: (h) => h.detail || h.notes || '' },
                 { key: 'actor', label: 'By', render: (h) => h.actor_name || h.created_by_name || '' },
               ],

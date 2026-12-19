@@ -1227,6 +1227,7 @@ const PULLABLE = {
   product_units: { businessScoped: false, branchScoped: false, orderBy: 'quantity_in_base', viaProduct: true, onStock: true },
   product_variants: { businessScoped: false, branchScoped: false, orderBy: 'name', viaProduct: true, onStock: true },
   variant_axes: { businessScoped: false, branchScoped: false, orderBy: 'sort_order', viaProduct: true },
+  product_registrations: { businessScoped: false, branchScoped: false, orderBy: 'authority', viaProduct: true, onStock: true },
   product_barcodes: { businessScoped: false, branchScoped: false, orderBy: 'barcode', viaProduct: true, onStock: true },
   price_lists: { businessScoped: true, branchScoped: false, orderBy: 'priority, name' },
   price_list_items: { businessScoped: false, branchScoped: false, orderBy: 'product_id', viaProduct: true, onStock: true },
@@ -1273,6 +1274,7 @@ const PULLABLE = {
   asset_agreement_lines: { businessScoped: false, branchScoped: false, orderBy: 'created_at', parent: { table: 'asset_agreements', column: 'agreement_id' } },
   warranty_claims: { businessScoped: true, branchScoped: true, orderBy: 'created_at DESC' },
   staff_attendance: { businessScoped: true, branchScoped: true, orderBy: 'clock_in_at DESC' },
+  wht_rates: { businessScoped: false, branchScoped: false, orderBy: 'code' },
 };
 
 /** Strip anything a device should not carry around. */

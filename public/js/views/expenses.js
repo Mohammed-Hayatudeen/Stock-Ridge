@@ -34,7 +34,8 @@
     'ADVERTISING', 'PRINTING', 'BANK_CHARGES', 'LEGAL', 'AUDIT', 'LICENCES', 'PERMITS',
     'TELECOM', 'INTERNET', 'WATER', 'RATES', 'INSURANCE', 'TRAINING', 'CONSUMABLES', 'OTHER',
   ];
-  const WHT_CODES = [
+  const WHT_CODES = [ // Fallback
+
     { value: '', label: 'None' },
     { value: 'SERVICES', label: '5% — services' },
     { value: 'PROFESSIONAL', label: '10% — professional fees' },
@@ -271,7 +272,7 @@
         ui.field({ label: 'Paid from', name: 'payment_method', value: 'CASH', options: ['CASH', 'BANK_TRANSFER', 'POS_TERMINAL', 'MOBILE_MONEY', 'CHEQUE', 'SAFE'].map((x) => ({ value: x, label: U.humanise(x) })), hint: 'Paying from the safe is checked against the safe balance before it is accepted.' }),
         ui.field({ label: 'Amount (₦)', name: 'amount', type: 'number', step: '0.01', min: '0.01', required: true, hint: 'The figure on the receipt.' }),
         ui.field({ label: 'Is that amount VAT-inclusive?', name: 'vat_inclusive', value: '1', options: [{ value: '1', label: 'Yes — extract the VAT from it and claim it back' }, { value: '', label: 'No — the business is not VAT-registered for this' }] }),
-        ui.field({ label: 'Withholding', name: 'wht_code', value: '', options: WHT_CODES, hint: 'Rates come from the withholding table held on the server, so a change in the Regulations does not need a redeploy.' }),
+        ui.field({ label: 'Withholding', name: 'wht_code', value: '', options: dynamicWhtOpts.length > 1 ? dynamicWhtOpts : WHT_CODES, hint: 'Rates come from the withholding table held on the server, so a change in the Regulations does not need a redeploy.' }),
         ui.field({ label: 'Reference', name: 'reference', placeholder: 'Receipt or invoice number' }),
         ui.field({ label: 'Notes', name: 'notes', type: 'textarea', span: true }));
       wrapEl.appendChild(grid);
