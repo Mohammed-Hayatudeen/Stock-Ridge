@@ -1268,6 +1268,7 @@ const PULLABLE = {
   delivery_zones: { businessScoped: true, branchScoped: true, orderBy: 'name' },
   stock_transfers: { businessScoped: false, branchScoped: false, orderBy: 'created_at DESC' },
   stock_transfer_items: { businessScoped: false, branchScoped: false, orderBy: 'updated_at', parent: { table: 'stock_transfers', column: 'transfer_id' } },
+  stock_transfer_serials: { businessScoped: false, branchScoped: false, orderBy: 'updated_at', parent: { table: 'stock_transfers', column: 'transfer_id' } },
   stocktake_sessions: { businessScoped: true, branchScoped: true, orderBy: 'created_at DESC' },
   stocktake_lines: { businessScoped: false, branchScoped: false, orderBy: 'updated_at', parent: { table: 'stocktake_sessions', column: 'stocktake_id' } },
   asset_agreements: { businessScoped: true, branchScoped: true, orderBy: 'starts_on DESC' },

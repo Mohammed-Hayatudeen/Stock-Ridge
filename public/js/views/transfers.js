@@ -460,9 +460,17 @@
         title: 'Lines',
         table: ui.renderTable({
           columns: [
-            { key: 'product_name', label: 'Product', className: 'wrap', render: (i) => ui.h('div', {},
-              ui.h('div', { style: { fontWeight: '600' } }, i.product_name || '—'),
-              ui.h('div', { class: 'hint' }, [i.variant_name, i.sku, i.batch_no ? `batch ${i.batch_no}` : null].filter(Boolean).join(' · '))) },
+
+            { key: 'product_name', label: 'Product', className: 'wrap', render: (i) => {
+              const el = ui.h('div', {},
+                ui.h('div', { style: { fontWeight: '600' } }, i.product_name || '—'),
+                ui.h('div', { class: 'hint' }, [i.variant_name, i.sku, i.batch_no ? `batch ${i.batch_no}` : null].filter(Boolean).join(' · ')));
+              if (i.serials && i.serials.length) {
+                el.appendChild(ui.h('div', { class: 'hint' }, 'Serials: ' + i.serials.map(s => s.serial_no).join(', ')));
+              }
+              return el;
+            } },
+
             { key: 'quantity_sent_base', label: 'Sent', align: 'right', render: (i) => `${U.qty(i.quantity_sent_base)} ${i.base_unit_name || ''}` },
             { key: 'quantity_received', label: 'Received', align: 'right', render: (i) => (i.quantity_received == null ? ui.h('span', { class: 'hint' }, 'not yet') : U.qty(i.quantity_received)) },
             { key: 'shortfall', label: 'Shortfall', align: 'right', render: (i) => {
