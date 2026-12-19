@@ -1011,13 +1011,26 @@ function mount(app, base = '/api') {
         const unitCost = Number(r.batch.cost_price_per_unit);
         const unitTransferPrice = intercompany ? round2(unitCost * (1 + markup / 100)) : unitCost;
         transferValue = round2(transferValue + r.quantityBase * unitTransferPrice);
+        const itemId = newId();
         tx.queue(`INSERT INTO stock_transfer_items (
             id, transfer_id, product_id, variant_id, from_batch_id, unit_code, quantity_sent, quantity_sent_base,
             quantity_received, unit_cost, unit_transfer_price, created_at, updated_at)
           VALUES (?,?,?,?,?,?,?,?,0,?,?, datetime('now'), datetime('now'))`, [
-          newId(), id, r.productId, r.variantId, String(r.batch.id), r.unitCode,
+          itemId, id, r.productId, r.variantId, String(r.batch.id), r.unitCode,
           r.quantitySent, r.quantityBase, unitCost, unitTransferPrice,
         ]);
+
+        for (const s of (r.parsedSerials || [])) {
+          const transSerialId = newId();
+          tx.queue(`INSERT INTO stock_transfer_serials (id, transfer_id, transfer_item_id, serial_id, serial_no, status, created_at, updated_at) VALUES (?,?,?,?,?,'IN_TRANSIT',datetime('now'),datetime('now'))`, [
+            transSerialId, id, itemId, s.snRow.id, s.snRow.serial_no
+          ]);
+          tx.queue("UPDATE serial_numbers SET status = 'IN_TRANSIT', updated_at = datetime('now') WHERE id = ?", [s.snRow.id]);
+          tx.queue(`INSERT INTO serial_events (id, serial_id, serial_no, event_type, from_status, to_status, branch_id, reference_type, reference_id, actor_id, created_at)
+            VALUES (?,?,?, 'DISPATCHED', 'IN_STOCK', 'IN_TRANSIT', ?, 'STOCK_TRANSFER', ?, ?, datetime('now'))`, [
+            newId(), s.snRow.id, s.snRow.serial_no, String(from.id), id, String(user.id)
+          ]);
+        }
         // The stock leaves the sending branch NOW, not on receipt. Goods in
         // transit are still an asset of the group, so the receiving side books
         // them into 1110 rather than leaving them nowhere.
@@ -1279,8 +1292,20 @@ function mount(app, base = '/api') {
           comingBack, comingBack, String(user.id),
           `Cancelled transfer ${transfer.reference}${reason ? ` — ${reason}` : ''}; stock returned to ${from.name}`,
         ]);
+
         tx.queue(`UPDATE stock_transfer_items SET from_batch_id = ?, discrepancy_note = ?, updated_at = datetime('now') WHERE id = ?`,
           [backBatchId, `Cancelled: ${comingBack} of ${item.quantity_sent_base} returned to ${from.name}${reason ? ` — ${reason}` : ''}`, String(item.id)]);
+        
+        const transSerials = await tx.all("SELECT * FROM stock_transfer_serials WHERE transfer_item_id = ? AND status = 'IN_TRANSIT' AND is_deleted = 0", [String(item.id)]);
+        for (const ts of transSerials) {
+           tx.queue("UPDATE stock_transfer_serials SET status = 'CANCELLED', updated_at = datetime('now') WHERE id = ?", [ts.id]);
+           tx.queue("UPDATE serial_numbers SET status = 'IN_STOCK', batch_id = ?, branch_id = ?, updated_at = datetime('now') WHERE id = ?", [backBatchId, String(from.id), ts.serial_id]);
+           tx.queue(`INSERT INTO serial_events (id, serial_id, serial_no, event_type, from_status, to_status, branch_id, reference_type, reference_id, actor_id, created_at)
+             VALUES (?,?,?, 'CANCELLED', 'IN_TRANSIT', 'IN_STOCK', ?, 'STOCK_TRANSFER', ?, ?, datetime('now'))`, [
+             newId(), ts.serial_id, ts.serial_no, String(from.id), transfer.id, String(user.id)
+           ]);
+        }
+
       }
       tx.queue(`UPDATE stock_transfers SET status = 'CANCELLED', notes = COALESCE(?, notes), updated_at = datetime('now') WHERE id = ?`,
         [reason ? `Cancelled by ${user.full_name || user.username}: ${reason}` : null, id]);

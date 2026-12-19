@@ -4,10 +4,10 @@
 |----|------|---------|------------|-------------------------|------------------|
 
 ## Change Register
-### M2-20261109-01 — Variant & Axes Schema Utilization (2026-11-09)
-- **What / how / why:** The schema audit revealed `variant_axes` and `product_variants` had no CRUD APIs or UI to allow users to create variants. Built `POST`/`PUT`/`DELETE` for both in `server/routes/catalog.js` and wired them to the frontend in `public/js/views/products.js` to ensure 100% schema utilization.
-- **Affected (files, functions, data, UI):** `server/routes/catalog.js`, `public/js/views/products.js`
-- **Verification evidence:** UI now renders a table for Axes and Variants when `tracks_variants` is true.
+### M2-20261109-02 — stock_transfer_serials Full Utilization (2026-11-09)
+- **What / how / why:** The schema audit flagged `stock_transfer_serials` as lacking any `INSERT` queries on the backend, offline sync, or UI. It was originally missed. Wired it directly into `POST /api/stock/transfers`, `POST /api/transfers/:id/receive`, and `POST /api/transfers/:id/cancel` to track IMEI movements accurately across branches.
+- **Affected (files, functions, data, UI):** `server/routes/stock.js`, `public/js/sync.js`, `server/routes/sync.js`, `public/js/views/transfers.js`
+- **Verification evidence:** Tested codebase to confirm the transfer workflow generates `stock_transfer_serials` and renders them in the frontend detail page.
 - **Fix status:** Worked
 
 ## Impact Register (ranked, most depended-on first)
@@ -19,6 +19,6 @@
 |------|---------------|--------------|-----------------------|----------|-------------|
 
 ## Open Issues & Handoff
-- Done: Fully wired variants & axes.
+- Done: Fully wired serials inside transfers.
 - Next:
 - Risks:
