@@ -217,6 +217,8 @@ The current migration sequence is:
 2. `0002_nigerian_market.sql`
 3. `0003_nafdac_catalog.sql`
 4. `0004_sync_indexes.sql`
+5. `0005_strict_stock_locking.sql`
+6. `0008_turso_sync_optimizations.sql`
 
 Never edit an applied migration. Add a new migration for later schema changes. Do not create D1 bindings or run D1 migration commands.
 

@@ -1336,7 +1336,29 @@
           ['Active', Number(p.is_active) ? 'yes' : 'NO — hidden from the POS'],
         ].filter(Boolean))),
       }));
-      if (variants.length) {
+
+      const axes = data.axes || [];
+      if (axes.length || Number(p.tracks_variants)) {
+        const axesActions = ui.h('div', { class: 'actions' },
+          canEdit ? ui.h('button', { class: 'btn btn-sm', onClick: () => editAxis() }, 'Add axis') : null
+        );
+        body.appendChild(ui.h('div', { class: 'card-head', style: 'margin-top:2rem;' }, ui.h('h3', {}, 'Variant Axes'), axesActions));
+        if (axes.length) {
+          const table = ui.table({
+            columns: [
+              { key: 'name', label: 'Axis' },
+              { key: 'options', label: 'Options', render: (a) => (a.options||[]).join(', ') }
+            ],
+            rows: axes,
+            onRowClick: canEdit ? (a) => editAxis(a) : null
+          });
+          body.appendChild(table);
+        } else {
+          body.appendChild(ui.h('p', { class: 'hint' }, 'No variant axes defined. (e.g. Size, Colour)'));
+        }
+      }
+
+      if (variants.length || Number(p.tracks_variants)) {
         facts.appendChild(ui.dataCard({
           title: 'Variants',
           table: ui.renderTable({
