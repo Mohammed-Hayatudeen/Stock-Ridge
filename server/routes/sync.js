@@ -717,7 +717,7 @@ function mount(app, base = '/api') {
 
     const requested = Array.isArray(body.tables) && body.tables.length
       ? body.tables.map((t) => String(t).toLowerCase())
-      : ['businesses', 'branches', 'users', 'customer_classes', 'customers', 'product_categories', 'products', 'product_units', 'product_variants', 'product_barcodes', 'price_lists', 'price_list_items', 'product_price_overrides', 'suppliers', 'stock_batches', 'purchase_orders', 'purchase_order_items', 'deposits', 'instalment_plans', 'delivery_jobs', 'client_settings', 'branch_safe_ledger', 'sales', 'sale_items', 'sale_payments', 'sale_returns', 'customer_bills', 'change_owed', 'till_sessions'];
+      : ['businesses', 'branches', 'users', 'customer_classes', 'customers', 'product_categories', 'products', 'product_units', 'product_variants', 'variant_axes', 'product_barcodes', 'price_lists', 'price_list_items', 'product_price_overrides', 'suppliers', 'stock_batches', 'purchase_orders', 'purchase_order_items', 'deposits', 'instalment_plans', 'delivery_jobs', 'client_settings', 'branch_safe_ledger', 'sales', 'sale_items', 'sale_payments', 'sale_returns', 'customer_bills', 'change_owed', 'till_sessions'];
 
     const out = {};
     let totalRows = 0;
@@ -1226,6 +1226,7 @@ const PULLABLE = {
   products: { businessScoped: true, branchScoped: false, orderBy: 'name', shopShelf: true, onStock: true },
   product_units: { businessScoped: false, branchScoped: false, orderBy: 'quantity_in_base', viaProduct: true, onStock: true },
   product_variants: { businessScoped: false, branchScoped: false, orderBy: 'name', viaProduct: true, onStock: true },
+  variant_axes: { businessScoped: false, branchScoped: false, orderBy: 'sort_order', viaProduct: true },
   product_barcodes: { businessScoped: false, branchScoped: false, orderBy: 'barcode', viaProduct: true, onStock: true },
   price_lists: { businessScoped: true, branchScoped: false, orderBy: 'priority, name' },
   price_list_items: { businessScoped: false, branchScoped: false, orderBy: 'product_id', viaProduct: true, onStock: true },

@@ -32,7 +32,7 @@
 
   const PULL_TABLES = [
     'businesses', 'branches', 'users', 'customer_classes', 'customers',
-    'product_categories', 'products', 'product_units', 'product_variants', 'product_barcodes',
+    'product_categories', 'products', 'product_units', 'product_variants', 'variant_axes', 'product_barcodes',
     'price_lists', 'price_list_items', 'product_price_overrides', 'suppliers',
     'stock_batches', 'purchase_orders', 'purchase_order_items', 'product_measures', 'deposits', 'instalment_plans', 'delivery_jobs', 'client_settings',
     'branch_compliance_records', 'branch_safe_ledger',

@@ -695,6 +695,10 @@ function mount(app, base = '/api') {
     const product = await db.first('SELECT * FROM products WHERE id = ? AND is_deleted = 0', [id]);
     if (!product) throw new HttpError('That product does not exist, or has been deleted.', { status: 404, code: 'PRODUCT_NOT_FOUND' });
 
+    const axes = await db.all('SELECT * FROM variant_axes WHERE product_id = ? AND is_deleted = 0 ORDER BY sort_order', [id]);
+    for(const a of axes) {
+      try { a.options = JSON.parse(a.options_json); } catch(e) { a.options = []; }
+    }
     const [units, variants, measures, barcodes, registrations, category, overrides, stockByBranch, shelfPrices] = await Promise.all([
       db.all('SELECT * FROM product_units WHERE product_id = ? AND is_deleted = 0 ORDER BY quantity_in_base ASC', [id]),
       db.all('SELECT * FROM product_variants WHERE product_id = ? AND is_deleted = 0 ORDER BY sort_order, name', [id]),
@@ -725,6 +729,7 @@ function mount(app, base = '/api') {
       category,
       units,
       variants,
+      axes,
       measures: measures[0] || null,
       barcodes,
       registrations,
@@ -991,6 +996,120 @@ function mount(app, base = '/api') {
       message: `“${fields.name}” added to the catalogue.${assigned.barcode ? ` Shelf barcode ${assigned.barcode}.` : ''}${belowCost ? ' Note: it is priced below cost.' : ''}`,
       warning: assigned.warning || null,
     }, 201);
+  });
+
+
+  // -------------------------------------------------------------------
+  // VARIANTS & AXES
+  // -------------------------------------------------------------------
+
+  app.post(`${base}/products/:id/variant-axes`, idempotent(async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure products.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const productId = String(ctx.req.param('id'));
+    const product = await db.first('SELECT id FROM products WHERE id = ? AND business_id = ? AND is_deleted = 0', [productId, String(business.id)]);
+    if (!product) throw new HttpError('Product not found.', { status: 404 });
+    const body = await ctx.req.json();
+    
+    const id = newId();
+    const name = strField(body.name, { field: 'Axis name', minLength: 1, maxLength: 80, required: true });
+    let options = [];
+    if (Array.isArray(body.options)) options = body.options.map(o => String(o).trim()).filter(Boolean);
+    const sortOrder = Number(body.sort_order) || 0;
+
+    await db.run(`INSERT INTO variant_axes (id, product_id, name, options_json, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,datetime('now'),datetime('now'))`, [id, productId, name, JSON.stringify(options), sortOrder]);
+    ctx.json({ ok: true, id, message: 'Variant axis added.' }, 201);
+  }));
+
+  app.put(`${base}/products/:id/variant-axes/:axisId`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure products.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const productId = String(ctx.req.param('id'));
+    const axisId = String(ctx.req.param('axisId'));
+    const product = await db.first('SELECT id FROM products WHERE id = ? AND business_id = ? AND is_deleted = 0', [productId, String(business.id)]);
+    if (!product) throw new HttpError('Product not found.', { status: 404 });
+    const body = await ctx.req.json();
+    
+    const name = strField(body.name, { field: 'Axis name', minLength: 1, maxLength: 80, required: true });
+    let options = [];
+    if (Array.isArray(body.options)) options = body.options.map(o => String(o).trim()).filter(Boolean);
+    const sortOrder = Number(body.sort_order) || 0;
+
+    await db.run(`UPDATE variant_axes SET name = ?, options_json = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ? AND product_id = ?`, [name, JSON.stringify(options), sortOrder, axisId, productId]);
+    ctx.json({ ok: true, message: 'Variant axis updated.' });
+  });
+
+  app.delete(`${base}/products/:id/variant-axes/:axisId`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure products.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const productId = String(ctx.req.param('id'));
+    const axisId = String(ctx.req.param('axisId'));
+    const product = await db.first('SELECT id FROM products WHERE id = ? AND business_id = ? AND is_deleted = 0', [productId, String(business.id)]);
+    if (!product) throw new HttpError('Product not found.', { status: 404 });
+    
+    await db.run("UPDATE variant_axes SET is_deleted = 1, updated_at = datetime('now') WHERE id = ? AND product_id = ?", [axisId, productId]);
+    ctx.json({ ok: true, message: 'Variant axis deleted.' });
+  });
+
+  app.post(`${base}/products/:id/variants`, idempotent(async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure products.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const productId = String(ctx.req.param('id'));
+    const product = await db.first('SELECT id FROM products WHERE id = ? AND business_id = ? AND is_deleted = 0', [productId, String(business.id)]);
+    if (!product) throw new HttpError('Product not found.', { status: 404 });
+    const body = await ctx.req.json();
+    
+    const id = newId();
+    const name = strField(body.name, { field: 'Variant name', minLength: 1, maxLength: 80, required: true });
+    const sku = strField(body.sku, { field: 'SKU', maxLength: 40 });
+    let attributes = {};
+    if (body.attributes_json && typeof body.attributes_json === 'object') attributes = body.attributes_json;
+    
+    await db.run(`INSERT INTO product_variants (id, product_id, sku, name, attributes_json, cost_price, selling_price, is_active, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?,1,0,datetime('now'),datetime('now'))`, [id, productId, sku, name, JSON.stringify(attributes), Number(body.cost_price) || 0, Number(body.selling_price) || 0]);
+    ctx.json({ ok: true, id, message: 'Variant added.' }, 201);
+  }));
+
+  app.put(`${base}/products/:id/variants/:variantId`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure products.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const productId = String(ctx.req.param('id'));
+    const variantId = String(ctx.req.param('variantId'));
+    const product = await db.first('SELECT id FROM products WHERE id = ? AND business_id = ? AND is_deleted = 0', [productId, String(business.id)]);
+    if (!product) throw new HttpError('Product not found.', { status: 404 });
+    const body = await ctx.req.json();
+    
+    const name = strField(body.name, { field: 'Variant name', minLength: 1, maxLength: 80, required: true });
+    const sku = strField(body.sku, { field: 'SKU', maxLength: 40 });
+    let attributes = {};
+    if (body.attributes_json && typeof body.attributes_json === 'object') attributes = body.attributes_json;
+    
+    await db.run(`UPDATE product_variants SET name = ?, sku = ?, attributes_json = ?, cost_price = ?, selling_price = ?, updated_at = datetime('now') WHERE id = ? AND product_id = ?`, [name, sku, JSON.stringify(attributes), Number(body.cost_price) || 0, Number(body.selling_price) || 0, variantId, productId]);
+    ctx.json({ ok: true, message: 'Variant updated.' });
+  });
+
+  app.delete(`${base}/products/:id/variants/:variantId`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const user = ctx.get('user');
+    if (!atLeast(user.role, 'MANAGER')) throw new HttpError('Managers configure products.', { status: 403, code: 'ROLE_REQUIRED' });
+    const business = await loadBusiness(db, ctx);
+    const productId = String(ctx.req.param('id'));
+    const variantId = String(ctx.req.param('variantId'));
+    const product = await db.first('SELECT id FROM products WHERE id = ? AND business_id = ? AND is_deleted = 0', [productId, String(business.id)]);
+    if (!product) throw new HttpError('Product not found.', { status: 404 });
+    
+    // Check if variant has stock or sales? We just soft delete it for now
+    await db.run("UPDATE product_variants SET is_deleted = 1, updated_at = datetime('now') WHERE id = ? AND product_id = ?", [variantId, productId]);
+    ctx.json({ ok: true, message: 'Variant deleted.' });
   });
 
   app.put(`${base}/products/:id`, async (ctx) => {
