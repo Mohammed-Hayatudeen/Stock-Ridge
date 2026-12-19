@@ -32,13 +32,13 @@
 
   const PULL_TABLES = [
     'businesses', 'branches', 'users', 'customer_classes', 'customers',
-    'product_categories', 'products', 'product_units', 'product_variants', 'variant_axes', 'product_barcodes',
+    'product_categories', 'products', 'product_units', 'product_variants', 'variant_axes', 'product_barcodes', 'product_registrations', 'product_registrations',
     'price_lists', 'price_list_items', 'product_price_overrides', 'suppliers',
     'stock_batches', 'purchase_orders', 'purchase_order_items', 'product_measures', 'deposits', 'instalment_plans', 'delivery_jobs', 'client_settings',
     'branch_compliance_records', 'branch_safe_ledger',
     'sales', 'sale_items', 'sale_payments', 'sale_serials', 'sale_returns', 'sale_return_items',
     'customer_bills', 'bill_holds', 'sale_issues', 'change_owed', 'till_sessions', 'serial_numbers',
-    'expenses', 'delivery_vehicles', 'delivery_zones', 'stock_transfers', 'stocktake_sessions', 'asset_agreements', 'asset_agreement_lines', 'warranty_claims', 'staff_attendance', 'stock_transfer_items', 'stocktake_lines'
+    'expenses', 'delivery_vehicles', 'delivery_zones', 'stock_transfers', 'stocktake_sessions', 'asset_agreements', 'asset_agreement_lines', 'warranty_claims', 'staff_attendance', 'stock_transfer_items', 'stocktake_lines', 'wht_rates'
   ];
   const SALES_TABLES = ['sales', 'sale_items', 'sale_payments', 'sale_serials', 'sale_returns', 'sale_return_items', 'customer_bills', 'bill_holds', 'sale_issues', 'change_owed', 'till_sessions', 'serial_numbers'];
 
@@ -1136,6 +1136,7 @@
 
       const fleet = await SR.api.get('/api/dispatch', { query: q, timeoutMs: 180000 }).catch(() => null);
       wrote += await saveRows('delivery_vehicles', rowsOf(fleet).map((row) => stamp(row, business.id)));
+      wrote += await saveRows('wht_rates', await copyPaged('/api/compliance/wht-rates', q, 1));
       const duties = await SR.api.get('/api/dispatch/duties', { query: Object.assign({ active: 0, mine: 0 }, q), timeoutMs: 180000 }).catch(() => null);
       wrote += await saveRows('vehicle_duties', rowsOf(duties).map((row) => stamp(row, business.id)));
       const plant = await SR.api.get('/api/plant', { query: q, timeoutMs: 180000 }).catch(() => null);

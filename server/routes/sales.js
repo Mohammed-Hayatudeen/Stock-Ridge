@@ -1103,8 +1103,16 @@ function mount(app, base = '/api') {
     if (!latest) {
       throw new HttpError(`No record of serial ${serialNo} in this system. It was not received or sold from here — check the number on the label, or treat it as a unit from another shop.`, { status: 404, code: 'SERIAL_NOT_FOUND' });
     }
+
+    const events = await db.all(`SELECT e.*, b.name AS branch_name, u.full_name AS actor_name
+        FROM serial_events e
+        LEFT JOIN branches b ON b.id = e.branch_id
+        LEFT JOIN users u ON u.id = e.actor_id
+        WHERE e.serial_no = ? AND e.is_deleted = 0 ORDER BY e.created_at DESC, e.id DESC`, [serialNo]);
+    
     ctx.json({
-      ok: true, serial: latest, history: rows,
+      ok: true, serial: latest, history: rows, events: events,
+
       // Warranty is read off the serial itself, not off a claims table: a unit
       // that has never been claimed is still in warranty, and answering "no
       // claims" as "no warranty" would turn away a legitimate customer.
