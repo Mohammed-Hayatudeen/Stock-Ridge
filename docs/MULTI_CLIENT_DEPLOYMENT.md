@@ -337,6 +337,26 @@ Output: `dist\win-unpacked\StockRidge.exe`. Confirm the executable opens and con
 
 Electron uses encrypted device-local SQLite for offline data but still sends remote reads/writes through the Worker. Never embed or copy the Turso token into the desktop checkout or handover folder.
 
+
+### Centralized Build Commands (Debug & Staging)
+To ensure the multi-client deployment explicitly supports testing and staging environments, the following build commands must be executed based on the intended deployment target:
+
+**Android Targets:**
+- `npm run android:build` - Compiles the Debug APK (outputs to `android/app/build/outputs/apk/debug/app-debug.apk`). Used for local debugging and ADB installation.
+- `npm run android:build:release` - Compiles the Unsigned Release APK (outputs to `android/app/build/outputs/apk/release/app-release.apk`). Must be Zip-aligned and signed before distribution.
+- `npm run android:install` - Installs the debug APK directly to a connected device via ADB.
+
+**Electron Desktop Targets:**
+- `npm run electron:build` - Builds the standard client for the current OS.
+- `npm run electron:build:win` - Compiles the Windows staging portable build (unsigned directory).
+- `npm run electron:build:linux` - Compiles the Linux staging AppImage.
+- `npm run electron:build:mac` - Compiles the macOS staging DMG and ZIP.
+
+**Cloudflare Worker (Staging/Production):**
+- `npm run worker:dev` - Runs the staging/debug instance of the worker locally using Wrangler.
+- `npm run worker:deploy` - Deploys the application directly to the Cloudflare edge.
+
+
 ## 15. Android: SDK, debug, signed release, and installation
 
 ### 15.1 Configure the SDK

@@ -1330,7 +1330,7 @@
         offline = true;
         const po = await SR.store.get('purchase_orders', ctx.params.id);
         if (!po) { host.replaceChildren(ui.empty({ title: 'Not on this device', message: 'This order has not been synced here yet. Receiving needs a connection anyway.' })); return; }
-        data = { order: po, items: [], receipts: [] };
+        data = { order: po, items: (await SR.store.all('purchase_order_items', { where: i => String(i.purchase_order_id) === String(po.id) })).filter(i => !Number(i.is_deleted)), receipts: (await SR.store.all('purchase_order_receipts', { where: r => String(r.purchase_order_id) === String(po.id) })).filter(r => !Number(r.is_deleted)) };
       }
       const po = data.po || data.order || data.purchaseOrder || data;
       const items = data.items || po.items || [];

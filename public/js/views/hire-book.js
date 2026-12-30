@@ -80,7 +80,24 @@
         ui.h('p', {}, `${a.kind} · ${a.starts_on} to ${a.ends_on}`),
         ui.h('p', {}, `${a.customer_name || 'Walk-in'}${a.customer_phone ? ` · ${a.customer_phone}` : ''}`),
         ui.h('p', {}, `Deposit held: ${U.money(a.deposit_held)}`),
+
         ui.h('ul', {}, (detail.lines || []).map((l) => ui.h('li', {}, `${l.quantity} × ${l.product_name}`))));
+
+      if (detail.schedule && detail.schedule.length > 0) {
+        body.appendChild(ui.dataCard({
+          title: 'Payment Schedule',
+          table: ui.renderTable({
+            columns: [
+              { key: 'period_no', label: 'Period' },
+              { key: 'amount_due', label: 'Due', render: r => U.money(r.amount_due) },
+              { key: 'amount_paid', label: 'Paid', render: r => U.money(r.amount_paid) },
+              { key: 'paid_at', label: 'Paid On', render: r => r.paid_at ? U.date(r.paid_at) : '—' }
+            ],
+            rows: detail.schedule
+          })
+        }));
+      }
+
       const footer = [ui.h('button', { class: 'btn', onClick: () => m.close() }, 'Close')];
       if (a.status === 'OUT') {
         if (a.kind === 'LEASE') footer.push(ui.h('button', { class: 'btn', onClick: () => takeRent(a, detail, m) }, 'Take this month’s rent'));

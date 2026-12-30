@@ -1241,6 +1241,7 @@ const PULLABLE = {
   branch_safe_ledger: { businessScoped: true, branchScoped: true, orderBy: 'created_at DESC' },
   purchase_orders: { businessScoped: true, branchScoped: true, orderBy: 'ordered_at' },
   deposits: { businessScoped: true, branchScoped: true, orderBy: 'expires_at' },
+  deposit_payments: { businessScoped: false, branchScoped: false, orderBy: 'created_at', parent: { table: 'deposits', column: 'deposit_id' } },
   instalment_plans: { businessScoped: true, branchScoped: true, orderBy: 'next_due_date' },
   delivery_jobs: { businessScoped: true, branchScoped: true, orderBy: 'created_at DESC' },
   client_settings: { businessScoped: false, branchScoped: false, orderBy: 'updated_at DESC' },
@@ -1251,6 +1252,7 @@ const PULLABLE = {
   // through the parent. Secrets and the ledger stay off the device.
   product_measures: { businessScoped: false, branchScoped: false, orderBy: 'product_id', viaProduct: true },
   purchase_order_items: { businessScoped: false, branchScoped: false, orderBy: 'updated_at', parent: { table: 'purchase_orders', column: 'purchase_order_id' } },
+  purchase_order_receipts: { businessScoped: false, branchScoped: false, orderBy: 'created_at', parent: { table: 'purchase_orders', column: 'purchase_order_id' } },
   sales: { businessScoped: true, branchScoped: true, orderBy: 'sold_at' },
   sale_items: { businessScoped: false, branchScoped: false, orderBy: 'updated_at', parent: { table: 'sales', column: 'sale_id' } },
   sale_payments: { businessScoped: false, branchScoped: true, orderBy: 'updated_at' },
@@ -1276,6 +1278,7 @@ const PULLABLE = {
   warranty_claims: { businessScoped: true, branchScoped: true, orderBy: 'created_at DESC' },
   staff_attendance: { businessScoped: true, branchScoped: true, orderBy: 'clock_in_at DESC' },
   wht_rates: { businessScoped: false, branchScoped: false, orderBy: 'code' },
+  product_recalls: { businessScoped: true, branchScoped: false, orderBy: 'created_at DESC' },
 };
 
 /** Strip anything a device should not carry around. */
