@@ -1393,6 +1393,26 @@ function mount(app, base = '/api') {
     }, 201);
   }));
 
+
+  app.get(`${base}/deposits/:id`, async (ctx) => {
+    const db = ctx.env.DB || ctx.env.db;
+    const scope = ctx.get('scope');
+    const id = String(ctx.req.param('id'));
+    const deposit = await db.first(`SELECT d.*, p.name AS product_name, p.sku, c.name AS customer_name,
+          c.phone AS customer_phone, b.name AS branch_name, u.full_name AS created_by_name,
+          (SELECT COALESCE(SUM(dp.amount),0) FROM deposit_payments dp WHERE dp.deposit_id = d.id AND dp.is_deleted = 0) AS total_paid
+        FROM deposits d
+        LEFT JOIN products p ON p.id = d.product_id
+        LEFT JOIN customers c ON c.id = d.customer_id
+        LEFT JOIN branches b ON b.id = d.branch_id
+        LEFT JOIN users u ON u.id = d.created_by
+        WHERE d.id = ? AND d.is_deleted = 0`, [id]);
+    
+    if (!deposit) throw new HttpError('That deposit does not exist.', { status: 404 });
+    const payments = await db.all('SELECT * FROM deposit_payments WHERE deposit_id = ? AND is_deleted = 0 ORDER BY created_at', [id]);
+    ctx.json({ ok: true, deposit, payments });
+  });
+
   app.get(`${base}/instalments`, async (ctx) => {
     const db = ctx.env.DB || ctx.env.db;
     const scope = ctx.get('scope');

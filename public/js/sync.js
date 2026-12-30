@@ -34,11 +34,11 @@
     'businesses', 'branches', 'users', 'customer_classes', 'customers',
     'product_categories', 'products', 'product_units', 'product_variants', 'variant_axes', 'product_barcodes', 'product_registrations', 'product_registrations',
     'price_lists', 'price_list_items', 'product_price_overrides', 'suppliers',
-    'stock_batches', 'purchase_orders', 'purchase_order_items', 'product_measures', 'deposits', 'instalment_plans', 'delivery_jobs', 'client_settings',
+    'stock_batches', 'purchase_orders', 'purchase_order_items', 'purchase_order_receipts', 'product_measures', 'deposits', 'deposit_payments', 'instalment_plans', 'delivery_jobs', 'client_settings',
     'branch_compliance_records', 'branch_safe_ledger',
     'sales', 'sale_items', 'sale_payments', 'sale_serials', 'sale_returns', 'sale_return_items',
     'customer_bills', 'bill_holds', 'sale_issues', 'change_owed', 'till_sessions', 'serial_numbers',
-    'expenses', 'delivery_vehicles', 'delivery_zones', 'stock_transfers', 'stocktake_sessions', 'asset_agreements', 'asset_agreement_lines', 'warranty_claims', 'staff_attendance', 'stock_transfer_items', 'stock_transfer_serials', 'stocktake_lines', 'wht_rates'
+    'expenses', 'delivery_vehicles', 'delivery_zones', 'stock_transfers', 'stocktake_sessions', 'asset_agreements', 'asset_agreement_lines', 'warranty_claims', 'staff_attendance', 'stock_transfer_items', 'stock_transfer_serials', 'stocktake_lines', 'wht_rates', 'product_recalls'
   ];
   const SALES_TABLES = ['sales', 'sale_items', 'sale_payments', 'sale_serials', 'sale_returns', 'sale_return_items', 'customer_bills', 'bill_holds', 'sale_issues', 'change_owed', 'till_sessions', 'serial_numbers'];
 
@@ -1065,7 +1065,24 @@
 
       wrote += await saveRows('warranty_claims', (await copyPaged('/api/warranty-claims', q, listPages)).map((row) => stamp(row, business.id)));
       wrote += await saveRows('sale_returns', (await copyPaged('/api/returns', q, listPages)).map((row) => stamp(row, business.id)));
-      wrote += await saveRows('deposits', (await copyPaged('/api/deposits', q, listPages)).map((row) => stamp(row, business.id)));
+      const deposits = (await copyPaged('/api/deposits', q, listPages)).map((row) => stamp(row, business.id));
+      const depTargets = await takeChanged('deposits', deposits, first ? 30 : 8);
+      wrote += await saveRows('deposits', deposits);
+      const depPays = [];
+      const depDone = [];
+      for (let i = 0; i < depTargets.length; i += 4) {
+        const chunk = depTargets.slice(i, i + 4);
+        const details = await Promise.all(chunk.map((row) => SR.api.get('/api/deposits/' + encodeURIComponent(row.id), { timeoutMs: 180000 }).catch(() => null)));
+        for (let n = 0; n < details.length; n += 1) {
+          const detail = details[n];
+          if (!detail) continue;
+          depDone.push(chunk[n]);
+          if (detail.deposit) await saveRows('deposits', [stamp(detail.deposit, business.id)]);
+          for (const row of detail.payments || []) if (row && row.id != null) depPays.push(row);
+        }
+      }
+      await markDetailed('deposits', depDone);
+      wrote += await saveRows('deposit_payments', depPays);
       const plans = (await copyPaged('/api/instalments', q, listPages)).map((row) => stamp(row, business.id));
       const planTargets = await takeChanged('instalment_plans', plans, first ? 30 : 8);
       wrote += await saveRows('instalment_plans', plans);

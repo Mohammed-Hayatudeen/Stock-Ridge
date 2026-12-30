@@ -240,6 +240,48 @@
     }
 
     // ---------------- CREATE ----------------
+
+    async function viewDeposit(d) {
+      ui.lock();
+      let detail;
+      try {
+        detail = await SR.api.get('/api/deposits/' + encodeURIComponent(d.id));
+      } catch (err) {
+        if (!err.isOffline) { ui.unlock(); ui.apiError(err); return; }
+        const payments = await SR.store.all('deposit_payments', { where: (p) => String(p.deposit_id) === String(d.id) && !Number(p.is_deleted) }).catch(() => []);
+        detail = { deposit: d, payments };
+      }
+      ui.unlock();
+      const deposit = detail.deposit;
+      const payments = detail.payments || [];
+
+      const body = ui.h('div', { class: 'stack' });
+      body.appendChild(ui.h('div', { class: 'grid grid-3' },
+        ui.kpi({ label: 'Paid', value: U.money(deposit.total_paid), small: true }),
+        ui.kpi({ label: 'Balance due', value: U.money(deposit.balance_due), tone: 'warn', small: true }),
+        ui.kpi({ label: 'Status', value: ui.statusBadge(deposit.status).textContent, small: true })
+      ));
+      if (payments.length) {
+        body.appendChild(ui.dataCard({
+          title: 'Payments',
+          table: ui.renderTable({
+            exportable: false,
+            columns: [
+              { key: 'amount', label: 'Amount', render: r => U.money(r.amount) },
+              { key: 'method', label: 'Method', render: r => U.humanise(r.method) },
+              { key: 'received_at', label: 'Received On', render: r => r.received_at ? U.date(r.received_at) : '—' },
+              { key: 'reference', label: 'Reference', render: r => r.reference || '—' }
+            ],
+            rows: payments
+          })
+        }));
+      } else {
+        body.appendChild(ui.h('p', { class: 'hint' }, 'No payments received yet.'));
+      }
+      const footer = [ ui.h('button', { class: 'btn', onClick: () => m.close() }, 'Close') ];
+      const m = ui.openModal({ title: `Layaway for ${deposit.customer_name}`, body, footer, size: 'wide' });
+    }
+
     function openPlan() {
       const wrapEl = ui.h('div', {});
       wrapEl.appendChild(ui.h('p', { class: 'hint' }, 'This is a loan the business is making. The customer takes the goods now and pays over time, so the schedule is the contract — build it correctly.'));

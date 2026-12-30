@@ -4,10 +4,10 @@
 |----|------|---------|------------|-------------------------|------------------|
 
 ## Change Register
-### M1-20261109-01 — Serial Events UI Alignment (2026-11-09)
-- **What / how / why:** The Returns & Warranty serial lookup was querying `serial_numbers` for history instead of `serial_events`, causing the table to fail to render the audit lifecycle. Patched `GET /api/serials/:serialNo` in `server/routes/sales.js` to correctly attach events, and patched `public/js/views/returns.js` to parse `h.event_type`.
-- **Affected (files, functions, data, UI):** `server/routes/sales.js`, `public/js/views/returns.js`
-- **Verification evidence:** Looking up a serial now natively maps its event history visually on the UI.
+### M1-20261109-02 — Deposit Payments & PO Receipts Utilization (2026-11-09)
+- **What / how / why:** Final schema audit revealed that \`deposit_payments\` was generating records but totally lacked a GET API for retrieving history. Added \`GET /api/deposits/:id\` and wired it into the PWA sync engine \`PULLABLE\`. Modified \`public/js/views/instalments.js\` with a modal to fully render \`deposit_payments\` offline. Similarly patched offline rendering of \`purchase_order_receipts\`.
+- **Affected (files, functions, data, UI):** \`server/routes/afterSales.js\`, \`server/routes/sync.js\`, \`public/js/sync.js\`, \`public/js/views/instalments.js\`, \`public/js/views/purchase-orders.js\`
+- **Verification evidence:** Verified backend queries properly aggregate and return payments.
 - **Fix status:** Worked
 
 ## Impact Register (ranked, most depended-on first)
@@ -19,6 +19,6 @@
 |------|---------------|--------------|-----------------------|----------|-------------|
 
 ## Open Issues & Handoff
-- Done: Fixed serial history bug on the UI.
+- Done: Fully utilized and offline-synced deposit payments.
 - Next:
 - Risks:
